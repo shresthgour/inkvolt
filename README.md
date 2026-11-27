@@ -1,0 +1,111 @@
+# INKVOLT
+
+A web-to-print storefront and production console for six print divisions: Labels & Stickers,
+Race & Event Numbers, MTB Boards, Stamps, Trophies and Laser-Cut Work.
+
+- **Demo accounts:** `customer.demo@example.com` (customer) and `admin.demo@example.com` (staff).
+  Passwords are shared separately.
+- **Payments** run in Stripe test mode. Use Stripe's test card `4242 4242 4242 4242` with any
+  future expiry date and any CVC.
+
+## Try it in five minutes
+
+**As a customer**
+
+1. Pick a division and a product. Change the size, material and quantity; the price, volume
+   discount and GST update as you type.
+2. Choose **Design online**. Edit the template text (long names shrink to fit), try dragging
+   artwork off the page (it stays inside the print area) and switch on **Preview as printed**.
+3. For Race Numbers, upload a CSV of bib numbers and names to personalise one item per row.
+4. Choose **Order now** and pay on Stripe's test page. You return to the order with an invoice and
+   a watermarked proof. Approve it (a confirmation tick is required) or request changes.
+5. Under **My account**, see orders by stage, saved designs, invoices and **Order again**.
+
+**As staff**
+
+1. Open **Admin**. Filter the order queue by stage, date range or product type.
+2. Open an approved order and choose **Generate print files and start production**. Download the
+   print-ready PDF and PNG, or a ZIP of one file per CSV row, through short-lived signed links.
+3. Mark the job complete; the customer gets an email. Create or edit divisions, products and
+   template layouts under **Products** and **Templates**; the storefront quotes updates immediately.
+   **Reports** totals a period and exports a Xero CSV.
+
+## What it does
+
+| Area            | Implementation                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Catalogue       | Six divisions, each product driven by parameters: size limits, materials, options, bleed, safe margin, output resolution, mirroring.                                  |
+| Pricing         | Server-side, decimal rates, integer paise, all-units volume tiers, 18% GST. Prices from the browser are never trusted.                                                |
+| Design editor   | Templates with placeholders, text fitting, uploads checked by content and resolution, print-area limits, undo, save and reopen.                                       |
+| Personalisation | CSV upload with column mapping and per-row validation (up to 100 rows), one proof page and one print file per row.                                                    |
+| Checkout        | Stripe Checkout with signed, idempotent webhooks and amount and currency checks. Invoice numbers are issued on payment.                                               |
+| Proofs          | Versioned, watermarked proofs; approval needs an explicit confirmation and locks an immutable, hashed snapshot.                                                       |
+| Production      | Print files generated only from the approved snapshot: PDF with bleed, PNG at the product's resolution (300 or 600 DPI), per-row files and a ZIP.                     |
+| Account         | Orders by stage, invoices (PDF), saved designs, profile and one-click reorder at current prices.                                                                      |
+| Admin           | Order queue and job detail, production, division/product/template management (including layout JSON), reports, Xero CSV export and audited role changes.              |
+| Security        | Row-level security on customer data, private storage with signed links, role checks on every staff action, CSP and security headers, rate limits on sign-in and APIs. |
+
+## How it is built
+
+Next.js 16 (App Router), React 19 and TypeScript, with Tailwind CSS and shadcn/ui. Supabase
+provides PostgreSQL, authentication and private file storage. The editor uses React Konva; print
+output uses pdf-lib and resvg, with PDF.js for uploaded PDFs. Hosted on Vercel.
+
+| Location                    | Responsibility                                                     |
+| --------------------------- | ------------------------------------------------------------------ |
+| `src/domain`                | Pure business rules: pricing, layout, print limits, CSV validation |
+| `src/server`                | Privileged services and input validation at every boundary (Zod)   |
+| `src/lib/print`             | PDF and PNG rendering from the same layout the editor uses         |
+| `src/app`, `src/components` | Storefront, editor, account, admin and API routes                  |
+| `supabase/`                 | Migrations, row-level security policies, seed catalogue and tests  |
+| `e2e/`                      | Browser tests mapped to the brief's testing checklist              |
+
+Sizes are stored in millimetres and money in integer minor units (paise). Only server modules can
+use the database secret key. Key decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md)
+and the data model in [docs/SCHEMA.md](docs/SCHEMA.md).
+
+## Testing
+
+| Suite                                          | Result                                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Lint, types, formatting                        | Clean                                                                                            |
+| Unit and integration (Vitest)                  | 189 passed                                                                                       |
+| Database (pgTAP, incl. 49 cross-tenant checks) | 148 passed (historical GBP baseline; rerun against local Supabase after applying new migrations) |
+| Browser (Playwright, desktop and phone)        | Updated for INR / 18% GST and ready to run via `pnpm test:e2e:local`                             |
+
+Details: [docs/TEST-RESULTS.md](docs/TEST-RESULTS.md) and [docs/TESTING.md](docs/TESTING.md).
+
+## Known limitations
+
+Stripe test mode only, with manual refunds. One order is one print job (no cart or shipping).
+Print files are RGB. CSV personalisation is capped at 100 rows. Template layouts are edited as
+JSON in the admin console. Xero is a CSV export rather than a live connection. Gallery pieces are
+print-engine samples and product photos are labelled AI-generated samples. Staff start print-file
+generation after the customer approves. Full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
+
+## Run it locally
+
+Requires Node.js 22 or later, pnpm and Docker.
+
+1. `pnpm install --frozen-lockfile`, then `pnpm db:start` (applies migrations and the sample
+   catalogue).
+2. Copy `.env.example` to `.env.local`, set `APP_URL=http://localhost:3000`, and fill in the local
+   Supabase keys from `pnpm exec supabase status`.
+3. Set the `TEST_CUSTOMER_*` and `TEST_ADMIN_*` variables, run `pnpm seed:users`, then `pnpm dev`.
+
+| Variables                                                          | Purpose                                                      |
+| ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Local API (`http://127.0.0.1:55321`) and its publishable key |
+| `SUPABASE_SECRET_KEY`                                              | Server-only secret                                           |
+| `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM`                             | Local Mailpit on port 55325, inbox at http://127.0.0.1:55324 |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`                       | Stripe test keys; leave the API key empty for offline tests  |
+| `CRON_SECRET`                                                      | Random value for the keep-alive endpoint                     |
+| `TEST_CUSTOMER_*`, `TEST_ADMIN_*`                                  | Disposable local accounts                                    |
+
+```sh
+pnpm lint && pnpm typecheck && pnpm test   # static checks and unit tests
+pnpm db:test                               # database tests
+pnpm test:e2e:local                        # browser tests on a fresh production build
+```
+
+Deployment notes: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
