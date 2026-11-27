@@ -360,7 +360,7 @@ declare
   v_currency char(3);
 begin
   perform public.assert_admin(p_actor);
-  select currency into v_currency from public.settings where id = true;
+  select s.currency into v_currency from public.settings s where s.id = true;
   return query
   with matches as (
     select p.id, u.email::text as email, p.full_name, p.company_name, p.phone, p.role, p.created_at

@@ -1,8 +1,16 @@
 "use client";
 
+import { ShieldAlert, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { acceptAttribute } from "@/domain/uploads";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -193,26 +201,83 @@ export function AdminProofUpload({ orderId }: { orderId: string }) {
 export function RoleControl({ userId, role }: { userId: string; role: "customer" | "admin" }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
   const [result, setResult] = useState<Result>(null);
   const next = role === "admin" ? "customer" : "admin";
+  const promoting = next === "admin";
+
+  const applyRoleChange = () =>
+    startTransition(async () => {
+      setResult(null);
+      const outcome = await adminSetRoleAction({ userId, role: next });
+      setResult(outcome);
+      setOpen(false);
+      if (outcome.ok) router.refresh();
+    });
+
   return (
     <div className="grid gap-2">
       <Button
         variant="outline"
         className="w-fit"
         disabled={pending}
-        onClick={() =>
-          startTransition(async () => {
-            if (!window.confirm(`Make this user ${next === "admin" ? "an admin" : "a customer"}?`))
-              return;
-            const outcome = await adminSetRoleAction({ userId, role: next });
-            setResult(outcome);
-            if (outcome.ok) router.refresh();
-          })
-        }
+        onClick={() => setOpen(true)}
       >
-        {next === "admin" ? "Make admin" : "Make customer"}
+        {promoting ? "Make admin" : "Make customer"}
       </Button>
+
+      <AlertDialog open={open} onOpenChange={(nextOpen) => !pending && setOpen(nextOpen)}>
+        <AlertDialogContent>
+          <div className="flex items-start gap-3">
+            <span
+              className={
+                promoting
+                  ? "bg-secondary text-primary grid size-10 shrink-0 place-items-center rounded-xl"
+                  : "bg-destructive/10 text-destructive grid size-10 shrink-0 place-items-center rounded-xl"
+              }
+            >
+              {promoting ? (
+                <ShieldCheck className="size-5" aria-hidden="true" />
+              ) : (
+                <ShieldAlert className="size-5" aria-hidden="true" />
+              )}
+            </span>
+            <div className="grid gap-1">
+              <AlertDialogTitle>
+                {promoting ? "Make this user an admin?" : "Switch back to customer?"}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {promoting
+                  ? "They will be able to access the admin console, manage orders, run production, and edit products."
+                  : "They will lose access to the admin console and only see their own orders and designs."}
+              </AlertDialogDescription>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <AlertDialogClose
+              render={
+                <Button variant="outline" disabled={pending}>
+                  Cancel
+                </Button>
+              }
+            />
+            <Button
+              variant={promoting ? "default" : "destructive"}
+              disabled={pending}
+              data-testid="confirm-role-change"
+              onClick={applyRoleChange}
+            >
+              {pending
+                ? "Updating..."
+                : promoting
+                  ? "Confirm admin access"
+                  : "Confirm customer role"}
+            </Button>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <Message result={result} />
     </div>
   );

@@ -282,12 +282,12 @@ test.describe("admin console", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     const role = page.getByTestId("user-role");
-    page.once("dialog", (d) => d.accept());
     await role.getByRole("button", { name: "Make admin" }).click();
+    await page.getByRole("alertdialog").getByTestId("confirm-role-change").click();
     await expect(role).toContainText("Admin: can see every order");
     await expect(role).toContainText("customer → admin");
-    page.once("dialog", (d) => d.accept());
     await role.getByRole("button", { name: "Make customer" }).click();
+    await page.getByRole("alertdialog").getByTestId("confirm-role-change").click();
     await expect(role).toContainText("Customer: sees only their own orders");
 
     // Admins cannot change their own role from the console.
